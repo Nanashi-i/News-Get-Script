@@ -61,38 +61,46 @@ def fetch_article_content(session, url):
     return title, main_text
 
 #gemini問い合わせ
-def gemini_text(title, text):
+def gemini_text(title, text, max_retries=3, wait_seconds=60):
     api_key = os.getenv("GOOGLE_API_KEY")
     client = genai.Client(api_key=api_key)
+
     prompt = f"""
     あなたはITセキュリティのアナリストです。
     記事の内容をマークダウン形式でまとめてください。
     項目名は必ず以下の4つにしてください。
 
-    1.概要:1行で要約 
+    1.概要:1行で要約
     2.詳細:3行の箇条書きでまとめる
-    3.対策:5行で記載(脆弱性や情報漏洩の内容でなければ不要)  
-    4.アナリストとしての知見：5行ほどの箇条書きで記載  
+    3.対策:5行で記載(脆弱性や情報漏洩の内容でなければ不要)
+    4.アナリストとしての知見：5行ほどの箇条書きで記載
 
-    記事：  
-    ##タイトル：{title}  
+    記事：
+    ##タイトル：{title}
     ##内容：{text}
     """
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=[prompt],  # ← promptを渡す
-        config=types.GenerateContentConfig(
-#            max_output_tokens=8192,  # ← 出力量を増やす
-            max_output_tokens=3000,  # ← 出力量を増やす 
-            temperature=0.9,
-            tools=[types.Tool(
-                google_search=types.GoogleSearchRetrieval()
-            )]
-        )
-    )
 
-    # 複数チャンク対応（念のため）
-    return "".join(part.text for part in response.parts)
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=[prompt],
+                config=types.GenerateContentConfig(
+                    max_output_tokens=7000,
+                    temperature=0.9,
+                    tools=[types.Tool(google_search=types.GoogleSearchRetrieval())]
+                )
+            )
+            return "".join(part.text for part in response.parts)
+
+        except ServerError as e:
+            print(f"[Geminiエラー] 試行 {attempt}/{max_retries} → {e}")
+            if attempt < max_retries:
+                print(f"⏳ {wait_seconds}秒待機して再試行します...")
+                time.sleep(wait_seconds)
+            else:
+                print("❌ Gemini要約失敗。スキップします。")
+                return "[要約失敗]"
 
 # ログイン処理
 def login_to_site():
