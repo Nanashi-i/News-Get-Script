@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from google import genai
 from google.genai import types
+from google.genai.errors import ServerError
 import time
 
 # RSSからURL抽出（RDF形式）
